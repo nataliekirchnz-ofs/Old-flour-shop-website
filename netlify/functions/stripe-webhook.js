@@ -424,15 +424,51 @@ exports.handler = async (event) => {
     ? `We'll deliver your ${cakeWord} to <strong>${safeDeliveryAddress || 'your address'}</strong> (${safeSuburb || 'Waiheke Island'}) on <strong>${safeDate}</strong>${between ? `, ${between}` : `. We'll be in touch to confirm a delivery time`}.`
     : `Your ${cakeWord} will be ready for pickup from our Oneroa bakery on <strong>${safeDate}</strong>${between ? `. Please collect ${between}` : safeTime ? `, ${safeTime.replace(/^Anytime/, 'anytime')}` : ''}.`;
 
+  // ── GST tax receipt details (customer email) ────────────────────────
+  // The customer confirmation doubles as a GST tax receipt (NZ "taxable
+  // supply information"): bakery name + GST number, date of purchase,
+  // receipt number, the customer's name and contact, what was bought,
+  // and the GST included in the total. All website prices include GST,
+  // so the GST share is 3/23 of the total charged (15% GST).
+  const GST_NUMBER = process.env.GST_NUMBER || '148-720-241';
+  const totalCents = session.amount_total || 0;
+  const gstCents = Math.round(totalCents * 3 / 23);
+  const exGstCents = totalCents - gstCents;
+  // Same order reference staff see in their text alert and on the
+  // confirmation page (last 8 characters of the Stripe session ID).
+  const receiptNumber = `OFS-${String(session.id || '').slice(-8).toUpperCase()}`;
+  const purchaseDate = new Date(((session.created || Math.floor(Date.now() / 1000)) * 1000))
+    .toLocaleDateString('en-NZ', { timeZone: 'Pacific/Auckland', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  const billedTo = [safeCustomerName, safeCustomerEmail, m.fulfilment === 'delivery' ? safeDeliveryAddress : '']
+    .filter(Boolean).join('<br>');
+  const taxHeaderHtml = `
+      <table style="border-collapse:collapse;width:100%;max-width:460px;margin:0 0 18px;font-size:13.5px;">
+        <tr><td style="padding:3px 12px 3px 0;color:${G};white-space:nowrap;">Supplier</td><td style="padding:3px 0;">The Old Flour Shop Bakery · GST No. ${GST_NUMBER}</td></tr>
+        <tr><td style="padding:3px 12px 3px 0;color:${G};white-space:nowrap;">Receipt no.</td><td style="padding:3px 0;"><strong>${receiptNumber}</strong></td></tr>
+        <tr><td style="padding:3px 12px 3px 0;color:${G};white-space:nowrap;">Date of purchase</td><td style="padding:3px 0;">${escapeHtml(purchaseDate)}</td></tr>
+        <tr><td style="padding:3px 12px 3px 0;color:${G};white-space:nowrap;">${m.fulfilment === 'delivery' ? 'Delivery' : 'Pickup'}</td><td style="padding:3px 0;">${safeDate}${win ? `, ${escapeHtml(win[1])} – ${escapeHtml(win[2])}` : ''}</td></tr>
+        <tr><td style="padding:3px 12px 3px 0;color:${G};white-space:nowrap;vertical-align:top;">Billed to</td><td style="padding:3px 0;">${billedTo || '—'}</td></tr>
+      </table>`;
+  const gstSummaryHtml = `
+      <table style="border-collapse:collapse;width:100%;max-width:460px;margin:-8px 0 20px;font-size:13.5px;color:${G};">
+        <tr><td style="padding:2px 0;">Total excl. GST</td><td style="padding:2px 0;text-align:right;white-space:nowrap;">${money(exGstCents)}</td></tr>
+        <tr><td style="padding:2px 0;">GST (15%) included</td><td style="padding:2px 0;text-align:right;white-space:nowrap;">${money(gstCents)}</td></tr>
+        <tr><td colspan="2" style="padding:6px 0 0;"><strong style="color:#2B3C25;">Paid in full</strong> by card on ${escapeHtml(purchaseDate)}</td></tr>
+      </table>`;
+
   const customerEmailHtml = `
     <div style="font-family:sans-serif;font-size:15px;color:#2B3C25;line-height:1.6;max-width:520px;">
       <div style="text-align:center;margin-bottom:20px;">
         <img src="${SITE_URL}/images/badge-email.png" width="80" height="80" alt="The Old Flour Shop Bakery" style="display:inline-block;">
       </div>
       <h2 style="margin:0 0 4px;font-family:Georgia,serif;">Thanks, ${customerFirstName}!</h2>
-      <p style="margin:0 0 18px;color:#5F6350;">Your order is confirmed — here's a copy for your records.</p>
+      <p style="margin:0 0 18px;color:#5F6350;">Your order is confirmed — this email is your GST tax receipt.</p>
+
+      ${sectionLabel('TAX RECEIPT')}
+      ${taxHeaderHtml}
 
       ${receiptOk ? sectionLabel('YOUR ORDER') + receiptHtml : simpleSummaryHtml}
+      ${gstSummaryHtml}
 
       <p style="margin:0 0 20px;">${fulfilLine}</p>
 
@@ -448,7 +484,7 @@ exports.handler = async (event) => {
       </p>
 
       <p style="margin:0;font-family:Georgia,serif;font-style:italic;color:#8A8C74;">Old Building. Blooming Good.</p>
-      <p style="margin:2px 0 0;font-size:12px;color:#8A8C74;">The Old Flour Shop Bakery</p>
+      <p style="margin:2px 0 0;font-size:12px;color:#8A8C74;">The Old Flour Shop Bakery · GST No. ${GST_NUMBER}</p>
     </div>
   `;
 
@@ -615,7 +651,7 @@ exports.handler = async (event) => {
         // email invites "just reply to this email", so replies go to
         // theoldflourshop@gmail.com, the inbox that's actually checked.
         reply_to: 'theoldflourshop@gmail.com',
-        subject: `Your order is confirmed — ${m.order_summary || 'Cake'}`,
+        subject: `Your order is confirmed — tax receipt ${receiptNumber}`,
         html: customerEmailHtml
       }, 'customer email', timeLeft())
     : (console.error('No customer email found on session — skipped customer confirmation.'), Promise.resolve('failed'));
