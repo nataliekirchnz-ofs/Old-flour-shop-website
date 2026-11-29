@@ -70,7 +70,7 @@ const DELIVERY_ZONES = [
 // value in this file aren't: the frontend is a convenience layer, not
 // a security or business-rule boundary — anything enforced only there
 // can be bypassed by a direct request to this endpoint.
-const BLACKOUT_DATES = ['2026-12-25', '2027-01-01'];
+const BLACKOUT_DATES = ['2026-12-25', '2026-12-26', '2027-01-01'];
 
 const CUTOFF_HOURS = 48;
 // How long Stripe's payment page stays open before it expires (Stripe

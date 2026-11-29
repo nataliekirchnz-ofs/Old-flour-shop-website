@@ -61,8 +61,9 @@ to contact the bakery.
 **Checkout checks (website and server both):** email must look complete
 (e.g. `name@gmail.com`, not `name@gmail`); first and last name up to 100
 characters each; delivery address up to 300; phone 7 to 15 digits. The
-earliest bookable date is decided in New Zealand time; Christmas Day and
-New Year's Day are blocked (`BLACKOUT_DATES`).
+earliest bookable date is decided in New Zealand time; Christmas Day,
+Boxing Day (26 Dec 2026) and New Year's Day are blocked (`BLACKOUT_DATES`,
+in both `index.html` and `create-checkout-session.js`).
 
 **Stripe's payment page expires after 35 minutes** (`CHECKOUT_WINDOW_MINUTES`,
 in both `index.html` and `create-checkout-session.js`), and the chosen
